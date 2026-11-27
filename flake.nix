@@ -1,31 +1,52 @@
 {
   description = "ingle - A minecraft server manager";
 
-  nixConfig = {
-    extra-substituters = [ "https://nicolaegr.cachix.org" ];
-    extra-trusted-public-keys = [
-      "nicolaegr.cachix.org-1:wHSo9o0JcmUWG7+/tfFjFErV+3ZcToIYmtcDyTv1SDc="
-    ];
-  };
-
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-parts.url = "github:hercules-ci/flake-parts";
-  };
-
   outputs =
-    inputs:
-    inputs.flake-parts.lib.mkFlake { inherit inputs; } {
+    { self, ... }@args:
+    let
+      inputs = (import ./.tack) { overrides = args.tackOverrides or { }; };
       systems = [
         "x86_64-linux"
         "aarch64-linux"
       ];
 
-      perSystem = { config, pkgs, ... }: {
-        devShells.default = pkgs.mkShell {
+      forAllSystems =
+        f:
+        inputs.nixpkgs.lib.genAttrs systems (
+          system: f (inputs.nixpkgs.legacyPackages.${system}.extend inputs.rust-overlay.overlays.default)
+        );
+
+      toolchain = pkgs: pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+    in
+    {
+      packages = forAllSystems (
+        pkgs:
+        let
+          rustPlatform = pkgs.makeRustPlatform {
+            cargo = toolchain pkgs;
+            rustc = toolchain pkgs;
+          };
+          manifest = (fromTOML (builtins.readFile ./Cargo.toml)).package;
+        in
+        {
+          default = rustPlatform.buildRustPackage {
+            pname = manifest.name;
+            version = manifest.version;
+            src = pkgs.lib.cleanSource ./.;
+            cargoLock.lockFile = ./Cargo.lock;
+            nativeBuildInputs = [ pkgs.pkg-config ];
+          };
+        }
+      );
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
           packages = [
+            (toolchain pkgs)
+            pkgs.pkg-config
+            pkgs.cargo-watch
           ];
         };
-      };
+      });
     };
 }

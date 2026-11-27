@@ -1,0 +1,13 @@
+[shorturls]
+gh = "github:{path}"
+
+[all_follow]
+nixpkgs = "nixpkgs-unstable"
+
+[inputs]
+
+[inputs.nixpkgs]
+url = "gh:NixOS/nixpkgs/nixos-unstable"
+
+[inputs.rust-overlay]
+url = "github:oxalica/rust-overlay"
